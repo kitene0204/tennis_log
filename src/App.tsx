@@ -26,6 +26,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<ActiveView>('dashboard');
   const [setupData, setSetupData] = useState<MatchSetupData | null>(null);
   const [selectedMatch, setSelectedMatch] = useState<Match | null>(null);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
 
   // Sync matches to localStorage
   useEffect(() => {
@@ -131,15 +132,32 @@ export default function App() {
 
   if (activeView === 'pmi-journal' && selectedMatch) {
     return (
-      <div className="min-h-screen bg-[#f9faf6] flex">
+      <div className="min-h-screen bg-[#f9faf6] flex flex-col md:flex-row">
+        {/* Mobile Header */}
+        <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-[#142E20] border-b border-[#234934] z-30 px-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <div className="w-3.5 h-3.5 rounded-full bg-[#FFDE00]" />
+            <span className="text-lg font-bold font-heading text-[#2EA065]">테니스로그</span>
+          </div>
+          <button
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="text-[#FFFFFF] p-2 hover:bg-[#1C3B29] rounded-lg cursor-pointer flex items-center"
+            title="메뉴 열기"
+          >
+            <span className="material-symbols-outlined text-2xl">menu</span>
+          </button>
+        </header>
+
         <Sidebar
           activeView={activeView}
           onNavigate={(view) => setActiveView(view)}
           onStartNewMatch={handleStartNewMatchSetup}
           matches={matches}
           onMatchesLoaded={handleMatchesLoaded}
+          isOpenMobile={isMobileMenuOpen}
+          onCloseMobile={() => setIsMobileMenuOpen(false)}
         />
-        <main className="ml-[240px] flex-1">
+        <main className="ml-0 md:ml-[240px] pt-14 md:pt-0 flex-1">
           <PMIJournalView
             match={selectedMatch}
             onSaveJournal={handleSaveJournal}
@@ -151,7 +169,31 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f6f8f7] flex">
+    <div className="min-h-screen bg-[#f6f8f7] flex flex-col md:flex-row">
+      {/* Mobile Top Header */}
+      <header className="md:hidden fixed top-0 left-0 right-0 h-14 bg-[#142E20] border-b border-[#234934] z-30 px-4 flex items-center justify-between shadow-md">
+        <div className="flex items-center gap-2">
+          <div className="w-3.5 h-3.5 rounded-full bg-[#FFDE00]" />
+          <span className="text-lg font-bold font-heading text-[#2EA065]">테니스로그</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleStartNewMatchSetup}
+            className="bg-[#2EA065] text-[#FFFFFF] text-xs font-bold px-2.5 py-1.5 rounded-lg flex items-center gap-1 shadow-xs cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-sm">add</span>
+            새 경기
+          </button>
+          <button
+            onClick={() => setIsMobileMenuOpen(true)}
+            className="text-[#FFFFFF] p-1.5 hover:bg-[#1C3B29] rounded-lg cursor-pointer flex items-center"
+            title="메뉴 열기"
+          >
+            <span className="material-symbols-outlined text-2xl">menu</span>
+          </button>
+        </div>
+      </header>
+
       {/* Sidebar */}
       <Sidebar
         activeView={activeView}
@@ -159,10 +201,12 @@ export default function App() {
         onStartNewMatch={handleStartNewMatchSetup}
         matches={matches}
         onMatchesLoaded={handleMatchesLoaded}
+        isOpenMobile={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
 
       {/* Main Content Area */}
-      <main className="ml-[240px] flex-1 min-h-screen flex flex-col overflow-x-hidden">
+      <main className="ml-0 md:ml-[240px] pt-14 md:pt-0 flex-1 min-h-screen flex flex-col overflow-x-hidden">
         {activeView === 'dashboard' && (
           <DashboardView
             matches={matches}
