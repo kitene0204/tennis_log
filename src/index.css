@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    background-color: #F6F8F5;
+    color: #142E20;
+  }
+
+  h1, h2, h3, h4, h5, h6, .font-heading, .font-display {
+    font-family: 'Pretendard', 'Space Grotesk', sans-serif;
+    letter-spacing: -0.02em;
+  }
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  vertical-align: middle;
+}
+
+.material-symbols-outlined.fill-icon {
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+/* Court Geometric Card with left accent line */
+.card-geometric {
+  position: relative;
+  background-color: #FFFFFF;
+  border: 1px solid #E1E8E3;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(20, 46, 32, 0.04);
+}
+
+.card-geometric::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 5px;
+  height: 100%;
+  background: #2EA065;
+}
+
+.card-geometric-pink::before {
+  background: #F29CAE;
+}
+
+/* Sharp border helper */
+.sharp-border {
+  border: 1px solid #E1E8E3;
+}
+
+/* Flash animations for live point logging */
+@keyframes flashWinner {
+  0% { background-color: transparent; }
+  50% { background-color: rgba(46, 160, 101, 0.25); }
+  100% { background-color: transparent; }
+}
+
+@keyframes flashError {
+  0% { background-color: transparent; }
+  50% { background-color: rgba(229, 72, 72, 0.25); }
+  100% { background-color: transparent; }
+}
+
+.animate-flash-winner {
+  animation: flashWinner 0.5s ease-out;
+}
+
+.animate-flash-error {
+  animation: flashError 0.5s ease-out;
+}
+
+/* Custom score selector button */
+.score-selector-btn {
+  transition: all 0.2s ease-in-out;
+  border: 1px solid #D6E0D9;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  font-weight: 700;
+  background-color: #FFFFFF;
+  color: #142E20;
+  border-radius: 8px;
+}
+
+.score-selector-btn:hover {
+  border-color: #2EA065;
+  color: #2EA065;
+  background-color: #E8F5EE;
+}
+
+.score-selector-btn.active {
+  background-color: #2EA065;
+  color: #FFFFFF;
+  border-color: #2EA065;
+  box-shadow: 0 4px 12px rgba(46, 160, 101, 0.3);
+}
+
+.score-text {
+  font-size: clamp(60px, 8vw, 120px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+/* Form input focus state */
+.form-input:focus, .pmi-input:focus {
+  border-left: 3px solid #2EA065;
+  outline: none;
+}
+
