@@ -7,26 +7,127 @@ export interface SheetInfo {
   url: string;
 }
 
+export function extractSpreadsheetId(urlOrId: string): string {
+  if (!urlOrId) return '';
+  const match = urlOrId.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (match) return match[1];
+  return urlOrId.trim();
+}
+
+/**
+ * Ensures the spreadsheet has required sheet tabs ('경기 기록' and 'PMI 복기 저널')
+ */
+export async function ensureSheetTabsExist(accessToken: string, spreadsheetId: string): Promise<void> {
+  const getRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+
+  if (!getRes.ok) {
+    const errData = await getRes.json().catch(() => ({}));
+    if (getRes.status === 404) {
+      throw new Error(`지정한 Google 시트를 찾을 수 없습니다 (${spreadsheetId}). 시트 ID나 URL을 확인해주세요.`);
+    }
+    if (getRes.status === 403) {
+      throw new Error(`Google 시트에 접근 권한이 없거나 Google Sheets API가 꺼져있습니다. 해당 계정에 시트 편집 권한이 있는지 확인해주세요.`);
+    }
+    throw new Error(`구글 시트를 읽을 수 없습니다 (${getRes.status}): ${errData.error?.message || ''}`);
+  }
+
+  const data = await getRes.json();
+  const existingTitles: string[] = (data.sheets || []).map((s: any) => s.properties?.title || '');
+
+  const requests: any[] = [];
+
+  if (!existingTitles.includes('경기 기록')) {
+    requests.push({
+      addSheet: {
+        properties: {
+          title: '경기 기록',
+          gridProperties: { frozenRowCount: 1 },
+        },
+      },
+    });
+  }
+
+  if (!existingTitles.includes('PMI 복기 저널')) {
+    requests.push({
+      addSheet: {
+        properties: {
+          title: 'PMI 복기 저널',
+          gridProperties: { frozenRowCount: 1 },
+        },
+      },
+    });
+  }
+
+  if (requests.length > 0) {
+    const batchRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}:batchUpdate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ requests }),
+    });
+
+    if (!batchRes.ok) {
+      const batchErr = await batchRes.json().catch(() => ({}));
+      console.warn('Sheet tabs creation failed:', batchErr);
+    }
+  }
+}
+
+/**
+ * Connect to a specific custom spreadsheet ID or URL
+ */
+export async function setCustomSpreadsheet(accessToken: string, urlOrId: string): Promise<SheetInfo> {
+  const spreadsheetId = extractSpreadsheetId(urlOrId);
+  if (!spreadsheetId) {
+    throw new Error('올바른 Google 시트 URL 또는 ID를 입력해 주세요.');
+  }
+
+  await ensureSheetTabsExist(accessToken, spreadsheetId);
+
+  const LOCAL_STORAGE_KEY = 'tennis_log_spreadsheet_id';
+  localStorage.setItem(LOCAL_STORAGE_KEY, spreadsheetId);
+
+  return {
+    id: spreadsheetId,
+    url: `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`,
+  };
+}
+
 /**
  * Find existing spreadsheet or create a new one in Google Drive
  */
-export async function getOrCreateSpreadsheet(accessToken: string): Promise<SheetInfo> {
+export async function getOrCreateSpreadsheet(accessToken: string, targetSpreadsheetId?: string): Promise<SheetInfo> {
   const LOCAL_STORAGE_KEY = 'tennis_log_spreadsheet_id';
 
+  // If a specific target ID is passed, try that first
+  if (targetSpreadsheetId) {
+    const id = extractSpreadsheetId(targetSpreadsheetId);
+    try {
+      await ensureSheetTabsExist(accessToken, id);
+      localStorage.setItem(LOCAL_STORAGE_KEY, id);
+      return {
+        id,
+        url: `https://docs.google.com/spreadsheets/d/${id}/edit`,
+      };
+    } catch (e) {
+      console.warn('Target spreadsheet connection failed:', e);
+    }
+  }
+
   // 0. Check cached Spreadsheet ID in localStorage
-  const cachedId = localStorage.getItem(LOCAL_STORAGE_KEY);
+  const cachedId = localStorage.getItem(LOCAL_STORAGE_KEY) || '1P_ZpNdoonI-usOP8U8iLZcqQEFiuE8k43GL98X-Ydq0';
   if (cachedId) {
     try {
-      const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${cachedId}`, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (checkRes.ok) {
-        const data = await checkRes.json();
-        return {
-          id: cachedId,
-          url: data.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${cachedId}/edit`,
-        };
-      }
+      await ensureSheetTabsExist(accessToken, cachedId);
+      localStorage.setItem(LOCAL_STORAGE_KEY, cachedId);
+      return {
+        id: cachedId,
+        url: `https://docs.google.com/spreadsheets/d/${cachedId}/edit`,
+      };
     } catch {
       // Ignore cache check error and proceed to search/create
     }
@@ -196,6 +297,9 @@ export async function syncAllMatchesToSheet(
       m.pmiJournal?.minus || '',
       m.pmiJournal?.improve || '',
     ]);
+
+  // Ensure sheet tabs exist before sync
+  await ensureSheetTabsExist(accessToken, spreadsheetId);
 
   // Clear existing values first
   await clearSheetValues(accessToken, spreadsheetId, '경기 기록!A:M');

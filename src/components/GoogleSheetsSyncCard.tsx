@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { User } from 'firebase/auth';
 import { initAuth, googleSignIn, logout } from '../lib/googleAuth';
-import { getOrCreateSpreadsheet, syncAllMatchesToSheet, loadMatchesFromSheet, SheetInfo } from '../lib/sheetsService';
+import { getOrCreateSpreadsheet, syncAllMatchesToSheet, loadMatchesFromSheet, setCustomSpreadsheet, SheetInfo } from '../lib/sheetsService';
 import { Match } from '../types';
 
 interface GoogleSheetsSyncCardProps {
@@ -23,6 +23,10 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
   const [sheetInfo, setSheetInfo] = useState<SheetInfo | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [isEditingUrl, setIsEditingUrl] = useState(false);
+  const [customUrlInput, setCustomUrlInput] = useState('');
+  const [isSavingCustomUrl, setIsSavingCustomUrl] = useState(false);
 
   useEffect(() => {
     const unsubscribe = initAuth(
@@ -49,6 +53,40 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
     } catch (err: any) {
       console.error('Sheet info fetch error:', err);
       setErrorMessage(err.message || 'Google Drive / Sheets API 연결 실패');
+    }
+  };
+
+  const handleConnectCustomUrl = async () => {
+    if (!customUrlInput.trim()) return;
+    let token = accessToken;
+    if (!token) {
+      try {
+        const res = await googleSignIn();
+        if (res) {
+          setUser(res.user);
+          setAccessToken(res.accessToken);
+          token = res.accessToken;
+        } else return;
+      } catch (e: any) {
+        setErrorMessage(e.message || 'Google 로그인에 실패했습니다.');
+        return;
+      }
+    }
+
+    setIsSavingCustomUrl(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+
+    try {
+      const info = await setCustomSpreadsheet(token, customUrlInput.trim());
+      setSheetInfo(info);
+      setIsEditingUrl(false);
+      setCustomUrlInput('');
+      setStatusMessage('지정한 Google 스프레드시트에 성공적으로 연결되었습니다!');
+    } catch (err: any) {
+      setErrorMessage(err.message || '지정한 시트 연결에 실패했습니다.');
+    } finally {
+      setIsSavingCustomUrl(false);
     }
   };
 
@@ -319,23 +357,62 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
 
       {user && (
         <div className="space-y-4">
-          <div className="p-3 bg-[#F6F8F5] border border-[#E1E8E3] rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs">
-            <div className="flex items-center gap-2 text-[#142E20] font-medium">
-              <span className="material-symbols-outlined text-[#2EA065]">task_alt</span>
-              <span>스프레드시트: <strong>테니스 경기 기록 및 PMI 저널</strong></span>
+          <div className="p-3.5 bg-[#F6F8F5] border border-[#E1E8E3] rounded-xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 text-xs">
+            <div className="flex flex-col gap-1 text-[#142E20]">
+              <div className="flex items-center gap-2 font-bold">
+                <span className="material-symbols-outlined text-[#2EA065]">task_alt</span>
+                <span>연결된 시트 ID: <span className="font-mono text-[#2EA065]">{sheetInfo?.id || '불러오는 중...'}</span></span>
+              </div>
+              {sheetInfo && (
+                <a
+                  href={sheetInfo.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-[#2EA065] hover:underline text-[11px] font-semibold"
+                >
+                  {sheetInfo.url}
+                  <span className="material-symbols-outlined text-xs">open_in_new</span>
+                </a>
+              )}
             </div>
-            {sheetInfo && (
-              <a
-                href={sheetInfo.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-[#2EA065] hover:underline font-bold"
-              >
-                Google 시트에서 직접 보기
-                <span className="material-symbols-outlined text-sm">open_in_new</span>
-              </a>
-            )}
+
+            <button
+              onClick={() => {
+                setIsEditingUrl(!isEditingUrl);
+                if (sheetInfo?.url) setCustomUrlInput(sheetInfo.url);
+              }}
+              className="px-3 py-1.5 bg-[#FFFFFF] border border-[#E1E8E3] hover:border-[#2EA065] text-[#142E20] font-bold text-[11px] rounded-lg transition-all shrink-0 cursor-pointer"
+            >
+              {isEditingUrl ? '닫기' : '다른 시트 URL 연결'}
+            </button>
           </div>
+
+          {isEditingUrl && (
+            <div className="p-3.5 bg-[#FFFFFF] border border-[#2EA065]/40 rounded-xl space-y-2.5 text-xs shadow-xs">
+              <label className="block font-bold text-[#142E20]">
+                연결할 Google 시트 URL 또는 ID 입력:
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customUrlInput}
+                  onChange={(e) => setCustomUrlInput(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/시트ID/edit"
+                  className="flex-1 px-3 py-2 bg-[#F6F8F5] border border-[#E1E8E3] rounded-lg text-xs focus:outline-none focus:border-[#2EA065] text-[#142E20]"
+                />
+                <button
+                  onClick={handleConnectCustomUrl}
+                  disabled={isSavingCustomUrl || !customUrlInput.trim()}
+                  className="px-4 py-2 bg-[#2EA065] text-white font-bold rounded-lg hover:bg-[#258754] disabled:opacity-50 transition-all cursor-pointer shrink-0"
+                >
+                  {isSavingCustomUrl ? '연결 중...' : '시트 연결'}
+                </button>
+              </div>
+              <p className="text-[11px] text-[#526B5C]">
+                * 연결할 시트에 '경기 기록' 및 'PMI 복기 저널' 탭이 없으면 자동으로 생성됩니다.
+              </p>
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-3">
             <button
