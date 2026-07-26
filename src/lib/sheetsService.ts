@@ -369,27 +369,52 @@ export async function loadMatchesFromSheet(accessToken: string, spreadsheetId: s
 
   if (!matchData.values || matchData.values.length === 0) return [];
 
-  return matchData.values.map((row: string[]) => {
-    const id = row[0] || `match-${Date.now()}`;
+  // Filter out completely empty rows
+  const validRows = matchData.values.filter((row: string[]) => row && row.some((cell) => cell && cell.toString().trim() !== ''));
+
+  return validRows.map((row: string[], idx: number) => {
+    const rawId = row[0] ? row[0].toString().trim() : '';
+    const id = rawId || `sheet-match-${idx}-${Date.now()}`;
+    const dateStr = row[1] ? row[1].toString().trim() : new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+    const timeStr = row[2] ? row[2].toString().trim() : '12:00';
+    const formatStr = row[3] && row[3].toString().includes('복') ? 'doubles' : 'singles';
+    const myTeamStr = row[4] ? row[4].toString() : '나';
+    const oppStr = row[5] ? row[5].toString() : '상대팀';
+    const surfaceStr = row[6] ? row[6].toString().trim() : '하드 코트';
+    const resultStr = row[7] ? row[7].toString().trim() : '승리';
+    const scoreStr = row[8] ? row[8].toString().trim() : '6-0';
+
+    const myTeam = myTeamStr.split(/&|,/).map((s) => s.trim()).filter(Boolean);
+    const opponents = oppStr.split(/&|,/).map((s) => s.trim()).filter(Boolean);
+
+    const existingPmi = pmiMap.get(id) || pmiMap.get(rawId);
+
     return {
       id,
-      date: row[1] || '',
-      time: row[2] || '',
-      format: row[3] === '복식' ? 'doubles' : 'singles',
-      myTeam: row[4] ? row[4].split(' & ') : [],
-      opponents: row[5] ? row[5].split(' & ') : [],
-      surface: (row[6] as any) || '하드 코트',
-      result: (row[7] as any) || '승리',
-      scoreString: row[8] || '',
+      date: dateStr,
+      time: timeStr,
+      format: formatStr as 'doubles' | 'singles',
+      myTeam: myTeam.length > 0 ? myTeam : ['나'],
+      opponents: opponents.length > 0 ? opponents : ['상대팀'],
+      surface: (surfaceStr as any) || '하드 코트',
+      result: (resultStr as any) || '승리',
+      scoreString: scoreStr,
       stats: {
-        aces: parseInt(row[9] || '0', 10),
-        winners: parseInt(row[10] || '0', 10),
-        unforcedErrors: parseInt(row[11] || '0', 10),
-        forcedErrors: parseInt(row[12] || '0', 10),
+        aces: parseInt(row[9] || '0', 10) || 0,
+        winners: parseInt(row[10] || '0', 10) || 0,
+        unforcedErrors: parseInt(row[11] || '0', 10) || 0,
+        forcedErrors: parseInt(row[12] || '0', 10) || 0,
       },
       sets: [],
       loggedBy: 'Google 시트',
-      pmiJournal: pmiMap.get(id),
+      pmiJournal: existingPmi || {
+        plus: '',
+        minus: '',
+        improve: '',
+        duration: '1시간',
+        date: dateStr,
+        matchTitle: `VS ${opponents.join(' & ')} • ${surfaceStr}`
+      },
     };
   });
 }

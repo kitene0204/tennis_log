@@ -28,6 +28,9 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
   const [customUrlInput, setCustomUrlInput] = useState('');
   const [isSavingCustomUrl, setIsSavingCustomUrl] = useState(false);
 
+  const lastLocalMutationRef = React.useRef<number>(0);
+  const isInternalOperationRef = React.useRef<boolean>(false);
+
   useEffect(() => {
     const unsubscribe = initAuth(
       (currentUser, token) => {
@@ -45,7 +48,16 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
     return () => unsubscribe();
   }, []);
 
-  // Real-time automatic background sync whenever matches or connected sheet changes
+  // Track local modifications to prevent race conditions during pull
+  useEffect(() => {
+    if (isInternalOperationRef.current) {
+      isInternalOperationRef.current = false;
+      return;
+    }
+    lastLocalMutationRef.current = Date.now();
+  }, [matches]);
+
+  // 1. Real-time automatic background push whenever matches or connected sheet changes
   useEffect(() => {
     if (!accessToken || !sheetInfo || matches.length === 0) return;
 
@@ -55,7 +67,7 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
       try {
         await syncAllMatchesToSheet(accessToken, sheetInfo.id, matches);
         if (!isCancelled) {
-          setStatusMessage(`실시간 자동 동기화됨: 총 ${matches.length}건의 경기 데이터가 Google 시트에 자동 반영되었습니다.`);
+          setStatusMessage(`실시간 자동 저장됨: 총 ${matches.length}건의 경기 데이터가 Google 시트에 반영되었습니다.`);
           setErrorMessage(null);
         }
       } catch (err: any) {
@@ -82,6 +94,68 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
       clearTimeout(timer);
     };
   }, [matches, accessToken, sheetInfo?.id]);
+
+  // 2. Real-time automatic background pull to sync Google Sheets changes (additions/deletions/edits) back to Dashboard
+  useEffect(() => {
+    if (!accessToken || !sheetInfo || !onMatchesLoaded) return;
+
+    let isCancelled = false;
+
+    const checkAndPullFromSheet = async () => {
+      // Skip pull if local mutation was performed recently (within 3.5s) or currently syncing
+      if (Date.now() - lastLocalMutationRef.current < 3500 || isSyncing || isLoadingFromSheet) {
+        return;
+      }
+
+      try {
+        const loadedMatches = await loadMatchesFromSheet(accessToken, sheetInfo.id);
+        if (isCancelled) return;
+
+        // Compare stringified versions of matches to detect any addition/deletion/update in Sheet
+        const sheetSimple = loadedMatches.map((m) => ({
+          id: m.id,
+          date: m.date,
+          result: m.result,
+          score: m.scoreString,
+          opponents: m.opponents.join(','),
+        }));
+        const localSimple = matches.map((m) => ({
+          id: m.id,
+          date: m.date,
+          result: m.result,
+          score: m.scoreString,
+          opponents: m.opponents.join(','),
+        }));
+
+        if (JSON.stringify(sheetSimple) !== JSON.stringify(localSimple)) {
+          isInternalOperationRef.current = true;
+          onMatchesLoaded(loadedMatches);
+          setStatusMessage(`구글 시트 변경사항 실시간 반영됨 (총 ${loadedMatches.length}건)`);
+          setErrorMessage(null);
+        }
+      } catch (err) {
+        // Silently ignore background pull errors
+        console.debug('Background pull check error:', err);
+      }
+    };
+
+    // Poll every 6 seconds
+    const interval = setInterval(() => {
+      checkAndPullFromSheet();
+    }, 6000);
+
+    // Also check on window focus
+    const handleWindowFocus = () => {
+      checkAndPullFromSheet();
+    };
+    window.addEventListener('focus', handleWindowFocus);
+
+    return () => {
+      isCancelled = true;
+      clearInterval(interval);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, [accessToken, sheetInfo?.id, matches, onMatchesLoaded, isSyncing, isLoadingFromSheet]);
 
   const fetchSheetInfo = async (token: string) => {
     try {
