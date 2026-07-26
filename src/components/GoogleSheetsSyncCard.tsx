@@ -28,8 +28,9 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
   const [customUrlInput, setCustomUrlInput] = useState('');
   const [isSavingCustomUrl, setIsSavingCustomUrl] = useState(false);
 
-  const lastLocalMutationRef = React.useRef<number>(0);
+  const lastLocalMutationRef = React.useRef<number>(Date.now());
   const isInternalOperationRef = React.useRef<boolean>(false);
+  const isPendingSyncRef = React.useRef<boolean>(false);
 
   useEffect(() => {
     const unsubscribe = initAuth(
@@ -55,11 +56,12 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
       return;
     }
     lastLocalMutationRef.current = Date.now();
+    isPendingSyncRef.current = true;
   }, [matches]);
 
   // 1. Real-time automatic background push whenever matches or connected sheet changes
   useEffect(() => {
-    if (!accessToken || !sheetInfo || matches.length === 0) return;
+    if (!accessToken || !sheetInfo) return;
 
     let isCancelled = false;
     const performAutoSync = async () => {
@@ -81,13 +83,15 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
       } finally {
         if (!isCancelled) {
           setIsSyncing(false);
+          isPendingSyncRef.current = false;
+          lastLocalMutationRef.current = Date.now();
         }
       }
     };
 
     const timer = setTimeout(() => {
       performAutoSync();
-    }, 600);
+    }, 200);
 
     return () => {
       isCancelled = true;
@@ -102,8 +106,8 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
     let isCancelled = false;
 
     const checkAndPullFromSheet = async () => {
-      // Skip pull if local mutation was performed recently (within 3.5s) or currently syncing
-      if (Date.now() - lastLocalMutationRef.current < 3500 || isSyncing || isLoadingFromSheet) {
+      // Skip pull if local mutation is pending sync or was performed recently (within 8.5s) or currently syncing
+      if (isPendingSyncRef.current || isSyncing || isLoadingFromSheet || Date.now() - lastLocalMutationRef.current < 8500) {
         return;
       }
 
@@ -139,10 +143,10 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
       }
     };
 
-    // Poll every 6 seconds
+    // Poll every 8 seconds
     const interval = setInterval(() => {
       checkAndPullFromSheet();
-    }, 6000);
+    }, 8000);
 
     // Also check on window focus
     const handleWindowFocus = () => {
