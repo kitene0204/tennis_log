@@ -1,6 +1,15 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
-import firebaseConfig from '../../firebase-applet-config.json';
+import defaultConfig from '../../firebase-applet-config.json';
+
+const firebaseConfig = {
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || defaultConfig.apiKey,
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || defaultConfig.authDomain,
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || defaultConfig.projectId,
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || defaultConfig.storageBucket,
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || defaultConfig.messagingSenderId,
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || defaultConfig.appId,
+};
 
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 export const auth = getAuth(app);
@@ -43,6 +52,15 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     return { user: result.user, accessToken: cachedAccessToken };
   } catch (error: any) {
     console.error('Google Sign in error:', error);
+    if (error?.code === 'auth/unauthorized-domain') {
+      throw new Error(
+        'Vercel 도메인이 Firebase 승인 도메인에 등록되지 않았습니다. Firebase Console > Authentication > Settings > Authorized domains에 현재 배포된 Vercel 도메인(예: xxx.vercel.app)을 추가해 주세요.'
+      );
+    } else if (error?.code === 'auth/popup-blocked') {
+      throw new Error('브라우저 팝업이 차단되었습니다. 주소창 옆에서 팝업 허용 후 다시 시도해 주세요.');
+    } else if (error?.code === 'auth/popup-closed-by-user') {
+      throw new Error('로그인 팝업이 닫혔습니다. 다시 시도해 주세요.');
+    }
     throw error;
   } finally {
     isSigningIn = false;
