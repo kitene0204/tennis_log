@@ -1,5 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
+import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, User, setPersistence, browserLocalPersistence } from 'firebase/auth';
 import defaultConfig from '../../firebase-applet-config.json';
 
 const firebaseConfig = {
@@ -14,12 +14,29 @@ const firebaseConfig = {
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 export const auth = getAuth(app);
 
+// Explicitly set browserLocalPersistence so login state persists across tabs and browser restarts
+setPersistence(auth, browserLocalPersistence).catch((err) => {
+  console.warn('Failed to set auth persistence:', err);
+});
+
 export const provider = new GoogleAuthProvider();
 provider.addScope('https://www.googleapis.com/auth/spreadsheets');
 provider.addScope('https://www.googleapis.com/auth/drive.file');
 
 let isSigningIn = false;
-let cachedAccessToken: string | null = typeof window !== 'undefined' ? sessionStorage.getItem('google_access_token') : null;
+
+const TOKEN_KEY = 'google_access_token';
+
+const getStoredToken = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+  if (token && !localStorage.getItem(TOKEN_KEY)) {
+    localStorage.setItem(TOKEN_KEY, token);
+  }
+  return token;
+};
+
+let cachedAccessToken: string | null = getStoredToken();
 
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
@@ -27,7 +44,7 @@ export const initAuth = (
 ) => {
   return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
-      const token = cachedAccessToken || sessionStorage.getItem('google_access_token');
+      const token = cachedAccessToken || getStoredToken();
       if (token) {
         cachedAccessToken = token;
         if (onAuthSuccess) onAuthSuccess(user, token);
@@ -36,7 +53,8 @@ export const initAuth = (
       }
     } else {
       cachedAccessToken = null;
-      sessionStorage.removeItem('google_access_token');
+      localStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(TOKEN_KEY);
       if (onAuthFailure) onAuthFailure();
     }
   });
@@ -52,7 +70,8 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     }
 
     cachedAccessToken = credential.accessToken;
-    sessionStorage.setItem('google_access_token', credential.accessToken);
+    localStorage.setItem(TOKEN_KEY, credential.accessToken);
+    sessionStorage.setItem(TOKEN_KEY, credential.accessToken);
     return { user: result.user, accessToken: cachedAccessToken };
   } catch (error: any) {
     console.error('Google Sign in error:', error);
@@ -72,11 +91,12 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
 };
 
 export const getAccessToken = async (): Promise<string | null> => {
-  return cachedAccessToken || sessionStorage.getItem('google_access_token');
+  return cachedAccessToken || getStoredToken();
 };
 
 export const logout = async () => {
   await auth.signOut();
   cachedAccessToken = null;
-  sessionStorage.removeItem('google_access_token');
+  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
 };
