@@ -45,8 +45,10 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
     try {
       const info = await getOrCreateSpreadsheet(token);
       setSheetInfo(info);
+      setErrorMessage(null);
     } catch (err: any) {
       console.error('Sheet info fetch error:', err);
+      setErrorMessage(err.message || 'Google Drive / Sheets API 연결 실패');
     }
   };
 
@@ -79,12 +81,23 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
   };
 
   const handleSyncToSheet = async () => {
-    if (!accessToken) {
-      handleLogin();
-      return;
+    let token = accessToken;
+    if (!token) {
+      try {
+        const res = await googleSignIn();
+        if (res) {
+          setUser(res.user);
+          setAccessToken(res.accessToken);
+          token = res.accessToken;
+        } else {
+          return;
+        }
+      } catch (err: any) {
+        setErrorMessage(err.message || 'Google 로그인에 실패했습니다.');
+        return;
+      }
     }
 
-    // Explicit User Confirmation before mutating Sheet data (Workspace Guideline)
     const confirmed = window.confirm(
       `총 ${matches.length}건의 경기 기록 및 PMI 저널을 Google 시트에 동기화하시겠습니까?\n\n시트명: '테니스 경기 기록 및 PMI 저널'`
     );
@@ -97,23 +110,41 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
     try {
       let currentInfo = sheetInfo;
       if (!currentInfo) {
-        currentInfo = await getOrCreateSpreadsheet(accessToken);
+        currentInfo = await getOrCreateSpreadsheet(token);
         setSheetInfo(currentInfo);
       }
 
-      await syncAllMatchesToSheet(accessToken, currentInfo.id, matches);
-      setStatusMessage(`${matches.length}건의 경기 데이터가 Google 시트에 저장되었습니다!`);
+      await syncAllMatchesToSheet(token, currentInfo.id, matches);
+      setStatusMessage(`${matches.length}건의 경기 데이터가 Google 시트에 성공적으로 저장되었습니다!`);
     } catch (err: any) {
-      setErrorMessage(err.message || 'Google 시트 동기화 중 오류가 발생했습니다.');
+      console.error('Sheets sync error:', err);
+      const msg = err?.message || '';
+      if (msg.includes('401') || msg.includes('UNAUTHENTICATED') || msg.includes('invalid') || msg.includes('token')) {
+        setErrorMessage('Google 로그인 인증이 만료되었습니다. 아래 구글 로그인 버튼을 눌러 다시 연결해 주세요.');
+      } else {
+        setErrorMessage(msg || 'Google 시트 동기화 중 오류가 발생했습니다.');
+      }
     } finally {
       setIsSyncing(false);
     }
   };
 
   const handleLoadFromSheet = async () => {
-    if (!accessToken) {
-      handleLogin();
-      return;
+    let token = accessToken;
+    if (!token) {
+      try {
+        const res = await googleSignIn();
+        if (res) {
+          setUser(res.user);
+          setAccessToken(res.accessToken);
+          token = res.accessToken;
+        } else {
+          return;
+        }
+      } catch (err: any) {
+        setErrorMessage(err.message || 'Google 로그인에 실패했습니다.');
+        return;
+      }
     }
 
     setIsLoadingFromSheet(true);
@@ -123,11 +154,11 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
     try {
       let currentInfo = sheetInfo;
       if (!currentInfo) {
-        currentInfo = await getOrCreateSpreadsheet(accessToken);
+        currentInfo = await getOrCreateSpreadsheet(token);
         setSheetInfo(currentInfo);
       }
 
-      const loaded = await loadMatchesFromSheet(accessToken, currentInfo.id);
+      const loaded = await loadMatchesFromSheet(token, currentInfo.id);
       if (loaded.length === 0) {
         setStatusMessage('Google 시트에 저장된 경기 기록이 없습니다.');
       } else {
@@ -137,7 +168,13 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
         setStatusMessage(`Google 시트에서 ${loaded.length}건의 경기 기록을 불러왔습니다.`);
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Google 시트에서 데이터 로드 실패');
+      console.error('Sheets load error:', err);
+      const msg = err?.message || '';
+      if (msg.includes('401') || msg.includes('UNAUTHENTICATED') || msg.includes('invalid') || msg.includes('token')) {
+        setErrorMessage('Google 로그인 인증이 만료되었습니다. 다시 로그인해 주세요.');
+      } else {
+        setErrorMessage(msg || 'Google 시트에서 데이터 로드 실패');
+      }
     } finally {
       setIsLoadingFromSheet(false);
     }

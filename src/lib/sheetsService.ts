@@ -11,28 +11,59 @@ export interface SheetInfo {
  * Find existing spreadsheet or create a new one in Google Drive
  */
 export async function getOrCreateSpreadsheet(accessToken: string): Promise<SheetInfo> {
+  const LOCAL_STORAGE_KEY = 'tennis_log_spreadsheet_id';
+
+  // 0. Check cached Spreadsheet ID in localStorage
+  const cachedId = localStorage.getItem(LOCAL_STORAGE_KEY);
+  if (cachedId) {
+    try {
+      const checkRes = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${cachedId}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (checkRes.ok) {
+        const data = await checkRes.json();
+        return {
+          id: cachedId,
+          url: data.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${cachedId}/edit`,
+        };
+      }
+    } catch {
+      // Ignore cache check error and proceed to search/create
+    }
+  }
+
   // 1. Search in Drive for spreadsheet
-  const query = encodeURIComponent(`name = '${SHEET_TITLE}' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`);
-  const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,webViewLink)`;
-  
-  const searchRes = await fetch(searchUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  let driveSearchFailed = false;
+  try {
+    const query = encodeURIComponent(`name = '${SHEET_TITLE}' and mimeType = 'application/vnd.google-apps.spreadsheet' and trashed = false`);
+    const searchUrl = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,webViewLink)`;
+    
+    const searchRes = await fetch(searchUrl, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
 
-  if (!searchRes.ok) {
-    throw new Error('Google Drive API 검색 실패');
+    if (searchRes.ok) {
+      const searchData = await searchRes.json();
+      if (searchData.files && searchData.files.length > 0) {
+        const file = searchData.files[0];
+        const info = {
+          id: file.id,
+          url: file.webViewLink || `https://docs.google.com/spreadsheets/d/${file.id}/edit`,
+        };
+        localStorage.setItem(LOCAL_STORAGE_KEY, file.id);
+        return info;
+      }
+    } else {
+      driveSearchFailed = true;
+      const errJson = await searchRes.json().catch(() => ({}));
+      console.warn('Drive API search failed:', searchRes.status, errJson);
+    }
+  } catch (e) {
+    driveSearchFailed = true;
+    console.warn('Drive API search exception:', e);
   }
 
-  const searchData = await searchRes.json();
-  if (searchData.files && searchData.files.length > 0) {
-    const file = searchData.files[0];
-    return {
-      id: file.id,
-      url: file.webViewLink || `https://docs.google.com/spreadsheets/d/${file.id}/edit`,
-    };
-  }
-
-  // 2. Create new Spreadsheet if not found
+  // 2. Create new Spreadsheet if not found or Drive search failed
   const createRes = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
     method: 'POST',
     headers: {
@@ -61,12 +92,21 @@ export async function getOrCreateSpreadsheet(accessToken: string): Promise<Sheet
   });
 
   if (!createRes.ok) {
-    throw new Error('Google Spreadsheet 생성 실패');
+    const errData = await createRes.json().catch(() => ({}));
+    console.error('Sheets creation failed:', createRes.status, errData);
+    if (createRes.status === 403 || driveSearchFailed) {
+      throw new Error(
+        'Google Sheets API 또는 Drive API가 Google Cloud Console에서 활성화되지 않았습니다. GCP 콘솔(console.cloud.google.com) > API 및 서비스 > 라이브러리에서 "Google Sheets API" 및 "Google Drive API"를 [사용 설정]해 주세요.'
+      );
+    }
+    throw new Error(`Google 시트 생성 실패: ${errData.error?.message || createRes.statusText}`);
   }
 
   const sheetData = await createRes.json();
   const spreadsheetId = sheetData.spreadsheetId;
   const spreadsheetUrl = sheetData.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
+
+  localStorage.setItem(LOCAL_STORAGE_KEY, spreadsheetId);
 
   // Insert headers
   const matchesHeaders = [
