@@ -45,6 +45,44 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
     return () => unsubscribe();
   }, []);
 
+  // Real-time automatic background sync whenever matches or connected sheet changes
+  useEffect(() => {
+    if (!accessToken || !sheetInfo || matches.length === 0) return;
+
+    let isCancelled = false;
+    const performAutoSync = async () => {
+      setIsSyncing(true);
+      try {
+        await syncAllMatchesToSheet(accessToken, sheetInfo.id, matches);
+        if (!isCancelled) {
+          setStatusMessage(`실시간 자동 동기화됨: 총 ${matches.length}건의 경기 데이터가 Google 시트에 자동 반영되었습니다.`);
+          setErrorMessage(null);
+        }
+      } catch (err: any) {
+        if (!isCancelled) {
+          console.warn('Auto sync error:', err);
+          const msg = err?.message || '';
+          if (msg.includes('401') || msg.includes('UNAUTHENTICATED') || msg.includes('invalid') || msg.includes('token')) {
+            setErrorMessage('Google 로그인 인증이 만료되었습니다. 구글 로그인 버튼을 눌러 다시 연결해 주세요.');
+          }
+        }
+      } finally {
+        if (!isCancelled) {
+          setIsSyncing(false);
+        }
+      }
+    };
+
+    const timer = setTimeout(() => {
+      performAutoSync();
+    }, 600);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timer);
+    };
+  }, [matches, accessToken, sheetInfo?.id]);
+
   const fetchSheetInfo = async (token: string) => {
     try {
       const info = await getOrCreateSpreadsheet(token);
@@ -135,11 +173,6 @@ export const GoogleSheetsSyncCard: React.FC<GoogleSheetsSyncCardProps> = ({
         return;
       }
     }
-
-    const confirmed = window.confirm(
-      `총 ${matches.length}건의 경기 기록 및 PMI 저널을 Google 시트에 동기화하시겠습니까?\n\n시트명: '테니스 경기 기록 및 PMI 저널'`
-    );
-    if (!confirmed) return;
 
     setIsSyncing(true);
     setErrorMessage(null);

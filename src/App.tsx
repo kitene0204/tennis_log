@@ -69,15 +69,19 @@ export default function App() {
   const handleConfirmManualSetScore = (setScore: SetScore) => {
     if (!setupData) return;
 
+    const formattedMatchDate = setupData.matchDate
+      ? new Date(setupData.matchDate + 'T00:00:00').toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })
+      : new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
+
     const newMatch: Match = {
       id: `match-${Date.now()}`,
-      date: new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }),
+      date: formattedMatchDate,
       time: new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
       format: setupData.format,
       myTeam: [setupData.myName, setupData.partnerName].filter(Boolean),
       opponents: [setupData.opp1Name, setupData.opp2Name].filter(Boolean),
       surface: setupData.surface,
-      result: setScore.me > setScore.opp ? 'Win' : 'Loss',
+      result: setScore.me > setScore.opp ? '승리' : '패배',
       scoreString: `${setScore.me}-${setScore.opp}`,
       sets: [setScore],
       stats: { aces: 6, winners: 14, unforcedErrors: 5, forcedErrors: 6 },
@@ -86,8 +90,8 @@ export default function App() {
         plus: '',
         minus: '',
         improve: '',
-        duration: '1h 10m',
-        date: new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' }),
+        duration: '1시간 10분',
+        date: formattedMatchDate,
         matchTitle: `VS ${setupData.opp1Name} • ${setupData.surface}`
       }
     };

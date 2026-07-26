@@ -19,10 +19,13 @@ export const MatchSetupView: React.FC<MatchSetupViewProps> = ({ onStartMatch, on
   const [opp2Name, setOpp2Name] = useState('존슨');
   const [surface, setSurface] = useState<CourtSurface>('잔디 코트');
 
-  // Match Date picker state (defaults to today YYYY-MM-DD)
+  // Match Date picker state (defaults to today YYYY-MM-DD local time)
   const [matchDate, setMatchDate] = useState(() => {
     const today = new Date();
-    return today.toISOString().split('T')[0];
+    const year = today.getFullYear();
+    const month = String(today.getMonth() + 1).padStart(2, '0');
+    const day = String(today.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   });
   const datePickerRef = useRef<HTMLInputElement>(null);
 
