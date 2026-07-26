@@ -103,6 +103,12 @@ export default function App() {
     setMatches(loadedMatches);
   };
 
+  const handleDeleteMatch = (matchId: string) => {
+    if (window.confirm('이 경기 기록을 삭제하시겠습니까?\nGoogle 시트에도 실시간으로 반영됩니다.')) {
+      setMatches((prev) => prev.filter((m) => m.id !== matchId));
+    }
+  };
+
   // Full-screen focused views without sidebar:
   if (activeView === 'match-setup') {
     return (
@@ -216,6 +222,7 @@ export default function App() {
             matches={matches}
             onStartNewMatch={handleStartNewMatchSetup}
             onSelectMatch={handleSelectMatchCard}
+            onDeleteMatch={handleDeleteMatch}
             onNavigate={(view) => setActiveView(view)}
             onMatchesLoaded={handleMatchesLoaded}
           />
@@ -226,6 +233,7 @@ export default function App() {
             matches={matches}
             onStartNewMatch={handleStartNewMatchSetup}
             onSelectMatch={handleSelectMatchCard}
+            onDeleteMatch={handleDeleteMatch}
             onNavigate={(view) => setActiveView(view)}
           />
         )}

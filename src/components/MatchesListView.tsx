@@ -5,13 +5,15 @@ interface MatchesListViewProps {
   matches: Match[];
   onStartNewMatch: () => void;
   onSelectMatch: (match: Match) => void;
+  onDeleteMatch?: (matchId: string) => void;
   onNavigate: (view: ActiveView) => void;
 }
 
 export const MatchesListView: React.FC<MatchesListViewProps> = ({
   matches,
   onStartNewMatch,
-  onSelectMatch
+  onSelectMatch,
+  onDeleteMatch
 }) => {
   const [search, setSearch] = useState('');
   const [selectedFormat, setSelectedFormat] = useState<'All' | 'singles' | 'doubles'>('All');
@@ -90,7 +92,7 @@ export const MatchesListView: React.FC<MatchesListViewProps> = ({
               onClick={() => onSelectMatch(match)}
               className="bg-[#FFFFFF] p-6 rounded-lg border border-[#E1E8E3] shadow-sm flex flex-col justify-between gap-5 transition-all hover:border-[#2EA065] cursor-pointer group hover:-translate-y-1"
             >
-              <div className="flex justify-between items-start">
+              <div className="flex justify-between items-center">
                 <span
                   className={`px-3 py-1 text-[11px] font-bold rounded-full ${
                     isWin
@@ -100,7 +102,22 @@ export const MatchesListView: React.FC<MatchesListViewProps> = ({
                 >
                   {resultKorean}
                 </span>
-                <span className="text-[#526B5C] text-xs font-mono">{match.date}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[#526B5C] text-xs font-mono">{match.date}</span>
+                  {onDeleteMatch && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteMatch(match.id);
+                      }}
+                      className="p-1 text-[#94A3B8] hover:text-[#E54848] hover:bg-[#FDF0F3] rounded-md transition-colors cursor-pointer flex items-center justify-center"
+                      title="경기 기록 삭제"
+                    >
+                      <span className="material-symbols-outlined text-base">delete</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div>
