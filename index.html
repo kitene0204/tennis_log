@@ -15,6 +15,20 @@
   <body class="bg-[#F6F8F5] text-[#142E20] font-sans antialiased">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+<!-- app-home: 왼쪽 위 로고·제목을 누르면 이 웹앱의 첫 화면으로 (창민 포털로 가지 않음) -->
+<style>header > div:first-child, div:has(> div.rounded-full + h1.font-heading){cursor:pointer}</style>
+<script>
+(function () {
+  var SEL = "header > div:first-child, div:has(> div.rounded-full + h1.font-heading)";
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest && e.target.closest(SEL);
+    if (!t) return;
+    e.preventDefault();
+    e.stopPropagation();
+    location.href = '/';
+  }, true);
+})();
+</script>
 </body>
 </html>
 
